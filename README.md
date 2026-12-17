@@ -27,7 +27,12 @@ The toolbar button opens a small window where you pick:
 - whether the schematic uses KiCad's default colour scheme instead of your
   schematic editor's theme (off by default)
 
-The window remembers your choices until KiCad closes.
+The window remembers your choices for each project in
+`img/simple-exports.json`, beside the images, so reopening an older design
+brings back the settings it was exported with. A project without that file
+starts from the last choices used in any project (`simple-exports.json` in
+KiCad's settings folder, such as `%APPDATA%\kicad\10.0`), then from the
+defaults above.
 
 With the defaults, the RISCy Remote, a small IR remote board, gives:
 
@@ -68,6 +73,9 @@ Update by installing a newer zip the same way; remove it from the
 `python package.py` builds the release zip into `dist/` from
 `metadata.json`, `plugins/` and `resources/icon.png`. Bump the version in
 `metadata.json` first.
+
+`python -m unittest discover -s tests` runs the tests (plain Python, no
+KiCad needed).
 
 To run from a checkout instead, link the `plugins` folder into KiCad's
 plugin directory (don't also install the zip, or the button shows twice),

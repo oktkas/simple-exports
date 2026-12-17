@@ -4,15 +4,19 @@ import threading
 import pcbnew
 import wx
 
-from . import export
+from . import export, options as saved
 
 HERE = os.path.dirname(__file__)
 NAME = 'Simple Exports'
 WIDTH = 360
 
-# Last choices, kept while KiCad runs.
-options = {'parts': set(export.PARTS), 'style': 'unshaded', 'other_side': False,
-           'default_colors': False}
+
+def user_folder():
+    """KiCad's settings folder (such as %APPDATA%/kicad/10.0), for the last choices used in any project."""
+    try:
+        return pcbnew.SETTINGS_MANAGER.GetUserSettingsPath()
+    except Exception:
+        return None
 
 
 class ExportDialog(wx.Dialog):
@@ -24,6 +28,9 @@ class ExportDialog(wx.Dialog):
         self.folder = os.path.join(os.path.dirname(board), 'img')
         self.cancel = threading.Event()
         self.state = 'options'                  # options -> running -> done
+        # The project's last choices, else the last ones used anywhere, else the defaults.
+        self.remember = [self.folder, user_folder()]
+        options = saved.load(self.remember)
 
         icon = wx.StaticBitmap(self, bitmap=wx.Bitmap(os.path.join(HERE, 'icon_48.png')))
         self.heading = wx.StaticText(self, label='Export images')
@@ -126,8 +133,8 @@ class ExportDialog(wx.Dialog):
         style = next(name for name, button in self.styles.items() if button.GetValue())
         other_side = self.other_side.GetValue()
         default_colors = self.default_colors.GetValue()
-        options.update(parts=set(parts), style=style, other_side=other_side,
-                       default_colors=default_colors)
+        saved.save(self.remember, {'parts': parts, 'style': style, 'other_side': other_side,
+                                   'default_colors': default_colors})
 
         self.state = 'running'
         self.choices.ShowItems(False)

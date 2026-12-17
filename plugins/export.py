@@ -14,6 +14,11 @@ import threading
 
 import wx
 
+try:
+    from . import options
+except ImportError:        # run as a script: python export.py BOARD
+    import options
+
 RENDER_SIZE = (2400, 1800)
 PADDING = 16            # px of transparent border kept around the trimmed board
 SCHEMATIC_WIDTH = 2400
@@ -59,22 +64,12 @@ def _run(args, cancel, env=None):
         raise RuntimeError(f'{os.path.basename(args[0])} failed:\n{"".join(output)}')
 
 
-def _config_home():
-    if os.environ.get('KICAD_CONFIG_HOME'):
-        return os.environ['KICAD_CONFIG_HOME']
-    if os.name == 'nt':
-        return os.path.join(os.environ['APPDATA'], 'kicad')
-    if sys.platform == 'darwin':
-        return os.path.expanduser('~/Library/Preferences/kicad')
-    return os.path.join(os.environ.get('XDG_CONFIG_HOME', os.path.expanduser('~/.config')), 'kicad')
-
-
 def _settings_dir(kicad_cli):
     """The running KiCad's settings folder, such as .../kicad/10.0."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     version = subprocess.run([kicad_cli, '--version'], capture_output=True, text=True,
                              creationflags=flags).stdout.strip()
-    return os.path.join(_config_home(), '.'.join(version.split('.')[:2]))   # '10.0.6' -> '10.0'
+    return os.path.join(options.config_home(), '.'.join(version.split('.')[:2]))   # '10.0.6' -> '10.0'
 
 
 def _schematic_theme(kicad_cli):
@@ -213,8 +208,8 @@ def _svg_to_png(svg, png, cancel):
     bitmap.ConvertToImage().SaveFile(png, wx.BITMAP_TYPE_PNG)
 
 
-PARTS = ('front', 'back', 'schematic')
-STYLES = ('unshaded', 'shaded', 'basic')
+PARTS = options.PARTS
+STYLES = options.STYLES
 
 
 def export(board, progress=lambda step: None, cancel=None,
