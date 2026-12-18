@@ -31,6 +31,10 @@ ZOOM_TRIES = 3
 # copper looks orange rather than brown, weak enough that metal parts such as
 # a battery holder stay grey instead of white.
 LIGHTS = ['--light-top', '0', '--light-side', '0.35', '--light-camera', '0']
+PRESET = 'Simple Exports'
+# Bare copper; under LIGHTS it renders about rgb(254, 139, 60), the orange
+# kicad-cli gives pads with solder paste. KiCad's own copper colour comes out brown.
+COPPER = 'rgb(218, 113, 37)'
 SCHEMATIC_WIDTH = 2400
 INKSCAPE_CANDIDATES = [
     os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Inkscape', 'bin', 'inkscape.com'),
@@ -95,27 +99,45 @@ def _schematic_theme(kicad_cli):
         return None
 
 
-def _render_env(kicad_cli, tmp, shaded):
-    """Environment pointing kicad-cli at a copy of the user's KiCad settings
-    for '--quality user'. Unshaded turns shadows, reflections and
-    post-processing off, so renders look like the 3D viewer's unshaded view;
-    shaded turns them on. The floor is always off, keeping the background
-    transparent.
+def _preset():
+    """The 3D viewer preset the renders use, together with the board's stackup
+    colours: solder paste hidden, since kicad-cli draws it in a flat orange
+    that differs from the copper of pads without paste (touch electrodes, big
+    contacts), and a copper colour that looks like copper under LIGHTS."""
+    return {
+        'name': PRESET,
+        'layers': ['fp_text', 'fp_values', 'fp_references', 'board', 'copper', 'copper_bottom',
+                   'silkscreen_bottom', 'silkscreen_top', 'soldermask_bottom', 'soldermask_top',
+                   'th_models', 'smd_models', 'virtual_models', 'plated_barrels'],
+        'colors': [{'layer': layer, 'color': COPPER} for layer in ('copper', 'copper_bottom')],
+    }
 
-    Returns None (use the real settings) if they cannot be found.
+
+def _render_env(kicad_cli, tmp, style):
+    """Environment pointing kicad-cli at a copy of the user's KiCad settings
+    with PRESET added. For '--quality user', unshaded turns shadows,
+    reflections and post-processing off, so renders look like the 3D viewer's
+    unshaded view; shaded turns them on. The floor is always off, keeping the
+    background transparent.
     """
     src = _settings_dir(kicad_cli)
-    if not os.path.isfile(os.path.join(src, '3d_viewer.json')):
-        return None
     dst = os.path.join(tmp, os.path.basename(src))
-    shutil.copytree(src, dst)
+    if os.path.isdir(src):
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns('3rdparty', 'scripting', 'backups'))
+    os.makedirs(dst, exist_ok=True)
     viewer = os.path.join(dst, '3d_viewer.json')
-    with open(viewer, encoding='utf-8') as f:
-        settings = json.load(f)
-    render = settings.setdefault('render', {})
-    for key in ('raytrace_shadows', 'raytrace_reflections', 'raytrace_post_processing'):
-        render[key] = shaded
-    render['raytrace_backfloor'] = False
+    try:
+        with open(viewer, encoding='utf-8') as f:
+            settings = json.load(f)
+    except (OSError, ValueError):
+        settings = {}
+    if style != 'basic':
+        render = settings.setdefault('render', {})
+        for key in ('raytrace_shadows', 'raytrace_reflections', 'raytrace_post_processing'):
+            render[key] = style == 'shaded'
+        render['raytrace_backfloor'] = False
+    presets = [p for p in settings.get('layer_presets', []) if p.get('name') != PRESET]
+    settings['layer_presets'] = presets + [_preset()]
     with open(viewer, 'w', encoding='utf-8') as f:
         json.dump(settings, f, indent=2)
     return {**os.environ, 'KICAD_CONFIG_HOME': tmp}
@@ -164,16 +186,29 @@ def _without_far_models(text, far_layer, project_dir):
     return MODEL_PATH.sub(absolute, text)
 
 
-def _one_sided_board(board, side, tmp):
-    """Copy of the board (and its project file) in tmp without the other side's 3D models."""
+BARE_COPPER = re.compile(r'\s*\(copper_finish\s+"(?:OSP|HT_OSP|None|User defined)"\)')
+
+
+def _bare_copper_finish(text):
+    """Board text without a copper finish that leaves the copper bare, so
+    --use-board-stackup-colors keeps PRESET's copper (it would paint OSP in
+    a brown that does not look like copper). Finishes with a colour of their
+    own, such as ENIG gold or HASL silver, stay."""
+    return BARE_COPPER.sub('', text)
+
+
+def _board_copy(board, side, tmp, other_side):
+    """Copy of the board (and its project file) in tmp to render: without the
+    other side's 3D models unless other_side, and with a bare-copper finish
+    left out."""
     with open(board, encoding='utf-8') as f:
         text = f.read()
-    far = 'B.Cu' if side == 'top' else 'F.Cu'
+    far = None if other_side else ('B.Cu' if side == 'top' else 'F.Cu')
     folder = os.path.join(tmp, side)
     os.makedirs(folder)
     copy = os.path.join(folder, os.path.basename(board))
     with open(copy, 'w', encoding='utf-8') as f:
-        f.write(_without_far_models(text, far, os.path.dirname(os.path.abspath(board))))
+        f.write(_bare_copper_finish(_without_far_models(text, far, os.path.dirname(os.path.abspath(board)))))
     project = os.path.splitext(board)[0] + '.kicad_pro'
     if os.path.isfile(project):                 # text variables live here
         shutil.copy(project, folder)
@@ -237,7 +272,7 @@ def _render(kicad_cli, source, png, side, quality, cancel, env):
     for zoom, (width, height) in _zooms():
         _run([kicad_cli, 'pcb', 'render', source, '-o', png, '--side', side,
               '--width', str(width), '--height', str(height), '--zoom', f'{zoom:g}',
-              '--quality', quality, '--use-board-stackup-colors',
+              '--quality', quality, '--preset', PRESET, '--use-board-stackup-colors',
               '--background', 'transparent', *LIGHTS], cancel, env)
         image, alpha = _alpha(png)
         if alpha is None or not _clipped(_opaque_box(alpha, width, height), width, height):
@@ -295,12 +330,12 @@ def export(board, progress=lambda step: None, cancel=None,
             # 'user' takes the 3D viewer's render settings; 'basic' and 'high'
             # draw copper under the mask in bare-copper orange, tinting a
             # white mask peach.
-            env = _render_env(kicad_cli, tmp, style == 'shaded') if style != 'basic' else None
+            env = _render_env(kicad_cli, tmp, style)
             quality = 'basic' if style == 'basic' else 'user'
             for side, name in sides:
                 progress(f'Rendering {name}')
                 png = os.path.join(out_dir, name + '.png')
-                source = board if other_side else _one_sided_board(board, side, tmp)
+                source = _board_copy(board, side, tmp, other_side)
                 _render(kicad_cli, source, png, side, quality, cancel, env)
                 written.append(png)
 

@@ -1,4 +1,4 @@
-"""Trimming and zoom-out of board renders: finding the drawn pixels, telling when a part is cut off at
+"""Copper colour, trimming and zoom-out of board renders: finding the drawn pixels, telling when a part is cut off at
 the image edge, and the zoom/size of each try. Run: python -m unittest discover -s tests"""
 import os
 import sys
@@ -52,6 +52,28 @@ class ZoomsTest(unittest.TestCase):
             self.assertLess(next_zoom, zoom)
             for s, z in zip(next_size, export.RENDER_SIZE):
                 self.assertAlmostEqual(s * next_zoom, z, delta=1)
+
+
+class CopperTest(unittest.TestCase):
+    """All exposed copper must render in one colour: paste hidden, bare-copper finishes left to the preset."""
+
+    def test_bare_copper_finishes_are_left_out(self):
+        for finish in ('OSP', 'HT_OSP', 'None', 'User defined'):
+            text = f'(stackup\n\t\t\t(copper_finish "{finish}")\n\t\t\t(dielectric_constraints no)\n)'
+            self.assertNotIn('copper_finish', export._bare_copper_finish(text), finish)
+
+    def test_finishes_with_their_own_colour_stay(self):
+        for finish in ('ENIG', 'HAL SnPb', 'HAL lead-free', 'Immersion silver'):
+            text = f'(copper_finish "{finish}")'
+            self.assertEqual(export._bare_copper_finish(text), text)
+
+    def test_preset_hides_paste_and_sets_copper(self):
+        preset = export._preset()
+        self.assertEqual(preset['name'], export.PRESET)
+        self.assertNotIn('solderpaste', preset['layers'])
+        self.assertIn('copper', preset['layers'])
+        self.assertEqual({c['layer']: c['color'] for c in preset['colors']},
+                         {'copper': export.COPPER, 'copper_bottom': export.COPPER})
 
 
 if __name__ == '__main__':

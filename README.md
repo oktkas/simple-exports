@@ -11,8 +11,10 @@ to the board:
   and the floor turned off (in a temporary copy; your settings are untouched)
 
 The renders take the mask colour and copper finish from *Board Setup →
-Physical Stackup* (OSP shows bare copper, HASL and ENIG silver and gold), not
-from a 3D viewer preset. They light the board from the sides only: KiCad's
+Physical Stackup* (HASL and ENIG show silver and gold; OSP, or no finish,
+shows copper in an orange tuned for the lighting), not from a 3D viewer
+preset. Solder paste is hidden, so pads with paste and copper without it,
+such as touch electrodes, look the same. They light the board from the sides only: KiCad's
 top and camera lights reflect off the mask straight into the camera, washing
 a light mask out towards white, hiding the copper under it and leaving a
 bright spot in the middle. A part that
