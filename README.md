@@ -12,10 +12,10 @@ to the board:
 
 The renders take the mask colour and copper finish from *Board Setup →
 Physical Stackup* (OSP shows bare copper, HASL and ENIG silver and gold), not
-from a 3D viewer preset. They light the board from the sides, with no top
-light and a little camera light: KiCad's default lights wash a light mask out
-towards white, hide the copper under it and leave a bright spot in the
-middle. A part that
+from a 3D viewer preset. They light the board from the sides only: KiCad's
+top and camera lights reflect off the mask straight into the camera, washing
+a light mask out towards white, hiding the copper under it and leaving a
+bright spot in the middle. A part that
 sticks out past the board outline, such as a buzzer on the edge, makes the
 render zoom out until it fits, so nothing is cut off.
 - `schematic.png`: the root schematic sheet, 2400 px wide, in the colour

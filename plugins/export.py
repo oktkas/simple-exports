@@ -23,12 +23,14 @@ RENDER_SIZE = (2400, 1800)
 PADDING = 16            # px of transparent border kept around the trimmed board
 ZOOM_STEP = 0.75        # zoom-out factor per retry when a part is cut off at the edge
 ZOOM_TRIES = 3
-# kicad-cli's and the 3D viewer's default lights add up past white on a light
-# mask (yellow turns pale lemon and hides the copper under it), and the top
-# light, reflected straight into the orthographic camera, leaves a bright
-# spot in the middle. Side lights carry the image instead, with a little
-# camera light; less of both makes the parts and bare copper muddy.
-LIGHTS = ['--light-top', '0', '--light-side', '0.25', '--light-camera', '0.1']
+# Side lights only. The top and camera lights reflect off the flat mask
+# straight into the orthographic camera: the top one leaves a bright spot in
+# the middle, the camera one bleaches the whole mask (a yellow one turns pale
+# lemon and hides the copper under it). Side lights reach the camera only as
+# diffuse light, keeping the mask colour saturated; strong enough that bare
+# copper looks orange rather than brown, weak enough that metal parts such as
+# a battery holder stay grey instead of white.
+LIGHTS = ['--light-top', '0', '--light-side', '0.35', '--light-camera', '0']
 SCHEMATIC_WIDTH = 2400
 INKSCAPE_CANDIDATES = [
     os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Inkscape', 'bin', 'inkscape.com'),
