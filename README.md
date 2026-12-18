@@ -9,6 +9,13 @@ to the board:
   stackup colours, trimmed to the board on a transparent background. They use
   your 3D viewer's render settings with shadows, reflections, post-processing
   and the floor turned off (in a temporary copy; your settings are untouched)
+
+The renders take the mask colour and copper finish from *Board Setup →
+Physical Stackup* (OSP shows bare copper, HASL and ENIG silver and gold), not
+from a 3D viewer preset. They use dimmer lights than KiCad's defaults, which
+wash a light mask out towards white and hide the copper under it. A part that
+sticks out past the board outline, such as a buzzer on the edge, makes the
+render zoom out until it fits, so nothing is cut off.
 - `schematic.png`: the root schematic sheet, 2400 px wide, in the colour
   theme selected in the schematic editor
 

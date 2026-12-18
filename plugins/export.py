@@ -21,6 +21,12 @@ except ImportError:        # run as a script: python export.py BOARD
 
 RENDER_SIZE = (2400, 1800)
 PADDING = 16            # px of transparent border kept around the trimmed board
+ZOOM_STEP = 0.75        # zoom-out factor per retry when a part is cut off at the edge
+ZOOM_TRIES = 3
+# Dimmer than kicad-cli's and the 3D viewer's default lights, which add up
+# past white on a light mask (yellow turns pale lemon and hides the copper
+# under it). The weak camera light avoids a bright spot in the middle.
+LIGHTS = ['--light-top', '0.15', '--light-side', '0.15', '--light-camera', '0.05']
 SCHEMATIC_WIDTH = 2400
 INKSCAPE_CANDIDATES = [
     os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'Inkscape', 'bin', 'inkscape.com'),
@@ -170,13 +176,9 @@ def _one_sided_board(board, side, tmp):
     return copy
 
 
-def _trim(png):
-    """Crop a transparent PNG to its opaque pixels plus PADDING."""
-    image = wx.Image(png, wx.BITMAP_TYPE_PNG)
-    if not image.HasAlpha():
-        return
-    w, h = image.GetWidth(), image.GetHeight()
-    alpha = bytes(image.GetAlpha())
+def _opaque_box(alpha, w, h):
+    """(left, top, right, bottom) of the non-transparent pixels, right and
+    bottom exclusive, or None for a fully transparent image."""
     top = bottom = None
     left, right = w, 0
     for y in range(h):
@@ -184,14 +186,59 @@ def _trim(png):
         if row.count(0) == w:
             continue
         top = y if top is None else top
-        bottom = y
+        bottom = y + 1
         left = min(left, w - len(row.lstrip(b'\0')))
         right = max(right, len(row.rstrip(b'\0')))
-    if top is None:
+    return None if top is None else (left, top, right, bottom)
+
+
+def _clipped(box, w, h):
+    """Whether something drawn reaches the image edge, so it may be cut off."""
+    return box is not None and (box[0] == 0 or box[1] == 0 or box[2] == w or box[3] == h)
+
+
+def _alpha(png):
+    image = wx.Image(png, wx.BITMAP_TYPE_PNG)
+    if not image.HasAlpha():
+        return image, None
+    return image, bytes(image.GetAlpha())
+
+
+def _trim(png):
+    """Crop a transparent PNG to its opaque pixels plus PADDING."""
+    image, alpha = _alpha(png)
+    if alpha is None:
         return
-    x0, y0 = max(left - PADDING, 0), max(top - PADDING, 0)
-    x1, y1 = min(right + PADDING, w), min(bottom + 1 + PADDING, h)
+    w, h = image.GetWidth(), image.GetHeight()
+    box = _opaque_box(alpha, w, h)
+    if box is None:
+        return
+    x0, y0 = max(box[0] - PADDING, 0), max(box[1] - PADDING, 0)
+    x1, y1 = min(box[2] + PADDING, w), min(box[3] + PADDING, h)
     image.GetSubImage(wx.Rect(x0, y0, x1 - x0, y1 - y0)).SaveFile(png, wx.BITMAP_TYPE_PNG)
+
+
+def _zooms():
+    """Camera zoom and image size for each try. kicad-cli frames the board
+    outline, so a part sticking out past it (a buzzer on the edge) is cut off;
+    each try zooms out and enlarges the image so the board keeps its size."""
+    zoom = 1.0
+    for _ in range(ZOOM_TRIES):
+        yield zoom, tuple(round(s / zoom) for s in RENDER_SIZE)
+        zoom *= ZOOM_STEP
+
+
+def _render(kicad_cli, source, png, side, quality, cancel, env):
+    """Render one side, zooming out while something touches the image edge, then trim."""
+    for zoom, (width, height) in _zooms():
+        _run([kicad_cli, 'pcb', 'render', source, '-o', png, '--side', side,
+              '--width', str(width), '--height', str(height), '--zoom', f'{zoom:g}',
+              '--quality', quality, '--use-board-stackup-colors',
+              '--background', 'transparent', *LIGHTS], cancel, env)
+        image, alpha = _alpha(png)
+        if alpha is None or not _clipped(_opaque_box(alpha, width, height), width, height):
+            break
+    _trim(png)
 
 
 def _svg_to_png(svg, png, cancel):
@@ -250,11 +297,7 @@ def export(board, progress=lambda step: None, cancel=None,
                 progress(f'Rendering {name}')
                 png = os.path.join(out_dir, name + '.png')
                 source = board if other_side else _one_sided_board(board, side, tmp)
-                _run([kicad_cli, 'pcb', 'render', source, '-o', png, '--side', side,
-                      '--width', str(RENDER_SIZE[0]), '--height', str(RENDER_SIZE[1]),
-                      '--quality', quality, '--use-board-stackup-colors',
-                      '--background', 'transparent'], cancel, env)
-                _trim(png)
+                _render(kicad_cli, source, png, side, quality, cancel, env)
                 written.append(png)
 
     schematic = os.path.splitext(board)[0] + '.kicad_sch'
